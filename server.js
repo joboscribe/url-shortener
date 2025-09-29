@@ -26,9 +26,17 @@ async function initDatabase() {
     CREATE TABLE IF NOT EXISTS urls (
       short_code TEXT PRIMARY KEY,
       original_url TEXT NOT NULL,
-      created_at INTEGER DEFAULT (strftime('%s', 'now'))
+      created_at INTEGER DEFAULT (strftime('%s', 'now')),
+      visit_count INTEGER DEFAULT 0
     )
   `);
+
+  // Add visit_count column to existing databases (migration)
+  try {
+    db.run(`ALTER TABLE urls ADD COLUMN visit_count INTEGER DEFAULT 0`);
+  } catch (e) {
+    // Column already exists, ignore error
+  }
 
   saveDatabase();
 }
@@ -73,6 +81,43 @@ app.post('/api/shorten', (req, res) => {
   res.json({ shortUrl, shortCode });
 });
 
+// Get all URLs endpoint
+app.get('/api/urls', (req, res) => {
+  const result = db.exec('SELECT short_code, original_url, visit_count, created_at FROM urls ORDER BY created_at DESC');
+
+  if (result.length === 0 || result[0].values.length === 0) {
+    return res.json([]);
+  }
+
+  const urls = result[0].values.map(row => ({
+    shortCode: row[0],
+    originalUrl: row[1],
+    visitCount: row[2],
+    createdAt: row[3]
+  }));
+
+  res.json(urls);
+});
+
+// Analytics endpoint
+app.get('/api/analytics/:shortCode', (req, res) => {
+  const { shortCode } = req.params;
+
+  const result = db.exec('SELECT short_code, original_url, visit_count, created_at FROM urls WHERE short_code = ?', [shortCode]);
+
+  if (result.length === 0 || result[0].values.length === 0) {
+    return res.status(404).json({ error: 'Short URL not found' });
+  }
+
+  const [code, url, visits, createdAt] = result[0].values[0];
+  res.json({
+    shortCode: code,
+    originalUrl: url,
+    visitCount: visits,
+    createdAt: createdAt
+  });
+});
+
 // Redirect endpoint
 app.get('/:shortCode', (req, res) => {
   const { shortCode } = req.params;
@@ -84,6 +129,11 @@ app.get('/:shortCode', (req, res) => {
   }
 
   const originalUrl = result[0].values[0][0];
+
+  // Increment visit count
+  db.run('UPDATE urls SET visit_count = visit_count + 1 WHERE short_code = ?', [shortCode]);
+  saveDatabase();
+
   res.redirect(originalUrl);
 });
 

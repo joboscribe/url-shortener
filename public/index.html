@@ -30,10 +30,32 @@
       width: 100%;
     }
 
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 30px;
+    }
+
     h1 {
       color: #333;
-      margin-bottom: 30px;
-      text-align: center;
+    }
+
+    .nav-link {
+      color: #667eea;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 8px 16px;
+      border: 2px solid #667eea;
+      border-radius: 5px;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .nav-link:hover {
+      background: #667eea;
+      color: white;
     }
 
     .form-group {
@@ -100,11 +122,56 @@
       font-size: 18px;
     }
 
+    .url-container {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
     .short-url {
       color: #667eea;
       font-weight: 600;
       word-break: break-all;
       font-size: 16px;
+      flex: 1;
+    }
+
+    .copy-btn {
+      padding: 8px 16px;
+      background: #667eea;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.2s;
+      width: auto;
+    }
+
+    .copy-btn:hover {
+      background: #5568d3;
+      transform: none;
+    }
+
+    .copy-btn.copied {
+      background: #2ecc71;
+    }
+
+    .analytics {
+      margin-top: 15px;
+      padding-top: 15px;
+      border-top: 1px solid #e0e0e0;
+    }
+
+    .analytics-label {
+      color: #555;
+      font-size: 14px;
+    }
+
+    .analytics-label span {
+      font-weight: 700;
+      color: #667eea;
     }
 
     .error {
@@ -120,7 +187,10 @@
 </head>
 <body>
   <div class="container">
-    <h1>URL Shortener</h1>
+    <div class="header">
+      <h1>URL Shortener</h1>
+      <a href="/analytics.html" class="nav-link">View Analytics</a>
+    </div>
 
     <form id="shortenForm">
       <div class="form-group">
@@ -135,7 +205,13 @@
 
     <div class="result" id="result">
       <h3>Your shortened URL:</h3>
-      <div class="short-url" id="shortUrl"></div>
+      <div class="url-container">
+        <div class="short-url" id="shortUrl"></div>
+        <button class="copy-btn" id="copyBtn">Copy</button>
+      </div>
+      <div class="analytics" id="analytics">
+        <div class="analytics-label">Visits: <span id="visitCount">0</span></div>
+      </div>
     </div>
   </div>
 
@@ -145,6 +221,24 @@
     const result = document.getElementById('result');
     const shortUrl = document.getElementById('shortUrl');
     const error = document.getElementById('error');
+    const copyBtn = document.getElementById('copyBtn');
+    const visitCount = document.getElementById('visitCount');
+
+    let currentShortCode = null;
+
+    async function fetchAnalytics() {
+      if (!currentShortCode) return;
+
+      try {
+        const response = await fetch(`/api/analytics/${currentShortCode}`);
+        if (response.ok) {
+          const data = await response.json();
+          visitCount.textContent = data.visitCount;
+        }
+      } catch (err) {
+        console.error('Failed to fetch analytics:', err);
+      }
+    }
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -167,8 +261,14 @@
         const data = await response.json();
 
         if (response.ok) {
+          currentShortCode = data.shortCode;
           shortUrl.textContent = data.shortUrl;
           result.classList.add('show');
+          copyBtn.textContent = 'Copy';
+          copyBtn.classList.remove('copied');
+
+          // Fetch initial analytics
+          await fetchAnalytics();
         } else {
           error.textContent = data.error || 'An error occurred';
           error.classList.add('show');
@@ -176,6 +276,21 @@
       } catch (err) {
         error.textContent = 'Failed to connect to server';
         error.classList.add('show');
+      }
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(shortUrl.textContent);
+        copyBtn.textContent = 'Copied!';
+        copyBtn.classList.add('copied');
+
+        setTimeout(() => {
+          copyBtn.textContent = 'Copy';
+          copyBtn.classList.remove('copied');
+        }, 2000);
+      } catch (err) {
+        console.error('Failed to copy:', err);
       }
     });
   </script>
